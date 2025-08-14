@@ -1,0 +1,49 @@
+image: docker:24
+
+services:
+  - docker:24-dind
+
+variables:
+  DOCKER_DRIVER: overlay2
+  DOCKER_TLS_CERTDIR: "/certs"
+  IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
+
+stages:
+  - install
+  - test
+  - build
+  - deploy
+
+install_dependencies:
+  stage: install
+  image: node:18
+  script:
+    - npm ci
+  artifacts:
+    paths:
+      - node_modules/
+    expire_in: 1h
+
+run_tests:
+  stage: test
+  image: node:18
+  script:
+    - npm test
+
+build_docker_image:
+  stage: build
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" $CI_REGISTRY --password-stdin
+    - docker build -t $IMAGE_TAG .
+    - docker push $IMAGE_TAG
+  only:
+    - main
+    - develop
+
+deploy_production:
+  stage: deploy
+  script:
+    - echo "Deploying $IMAGE_TAG to production server..."
+    # Example: ssh user@server "docker pull $IMAGE_TAG && docker run -d -p 3000:3000 $IMAGE_TAG"
+  only:
+    - main
